@@ -458,7 +458,7 @@
     L.control.zoom({ position: 'topright' }).addTo(map);
 
     // 明るく見やすい地図タイル（CartoDB Voyager）
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
       maxZoom: 19
     }).addTo(map);
