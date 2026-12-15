@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>京産大オープンキャンパス周辺おさんぽMAP</title>
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <!-- Google Fonts (丸ゴシックで親しみやすく) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --primary: #005bab;      /* 爽やかなスクールブルー */
+      --primary-light: #e6f2ff;
+      --accent: #ff7b00;       /* 元気なオレンジ */
+      --green: #2e9e66;        /* 自然・お散歩グリーン */
+      --bg: #f7f9fc;
+      --text: #333333;
+      --text-sub: #666666;
+      --card-bg: #ffffff;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Zen Maru Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ヘッダー */
+    header {
+      background: linear-gradient(135deg, var(--primary) 0%, #0077cc 100%);
+      color: white;
+      padding: 12px 16px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+      z-index: 1000;
+      flex-shrink: 0;
+    }
+
+    .header-badge {
+      display: inline-block;
+      background-color: var(--accent);
+      color: white;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 12px;
+      margin-bottom: 4px;
+    }
+
+    header h1 {
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      line-height: 1.3;
+    }
+
+    header p {
+      font-size: 12px;
+      opacity: 0.9;
+      margin-top: 2px;
+    }
+
+    /* フィルターバー */
+    .filter-bar {
+      display: flex;
+      gap: 8px;
+      padding: 8px 12px;
+      background-color: #ffffff;
+      border-bottom: 1px solid #e5e9f0;
+      overflow-x: auto;
+      white-space: nowrap;
+      z-index: 999;
+      flex-shrink: 0;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .filter-bar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .filter-btn {
+      border: 1.5px solid #d0d7de;
+      background: #ffffff;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 20px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .filter-btn.active {
+      background-color: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+
+    /* メインマップエリア */
+    #map-container {
+      position: relative;
+      flex: 1;
+      width: 100%;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+    }
+
+    /* カスタムピン */
+    .custom-pin {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 50% 50% 50% 0;
+      transform: rotate(-45deg);
+      border: 3px solid #ffffff;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.3);
+      font-size: 16px;
+      transition: transform 0.2s;
+    }
+
+    .custom-pin span {
+      transform: rotate(45deg);
+    }
+
+    .pin-univ { background-color: var(--primary); }
+    .pin-walk { background-color: var(--green); }
+    .pin-bus  { background-color: var(--accent); }
+
+    /* スポット一覧チップ（マップ上部フローティング） */
+    .spot-pills {
+      position: absolute;
+      top: 10px;
+      left: 0;
+      right: 0;
+      z-index: 800;
+      display: flex;
+      gap: 6px;
+      padding: 0 12px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .spot-pills::-webkit-scrollbar {
+      display: none;
+    }
+
+    .spot-pill {
+      background: rgba(255, 255, 255, 0.95);
+      border: 1px solid #e0e6ed;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+      border-radius: 16px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+      color: var(--text);
+      transition: all 0.2s;
+    }
+
+    .spot-pill.selected {
+      background: var(--accent);
+      color: white;
+      border-color: var(--accent);
+    }
+
+    /* 下部詳細カード（ボトムシート風） */
+    .detail-card {
+      position: absolute;
+      bottom: 16px;
+      left: 12px;
+      right: 12px;
+      max-width: 540px;
+      margin: 0 auto;
+      background: var(--card-bg);
+      border-radius: 18px;
+      padding: 16px 18px;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.16);
+      z-index: 900;
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s;
+    }
+
+    .detail-card.hidden {
+      transform: translateY(120%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .card-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .tag {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .tag-access {
+      background-color: var(--primary-light);
+      color: var(--primary);
+    }
+
+    .tag-category {
+      background-color: #fff3e6;
+      color: #d96500;
+    }
+
+    .card-title {
+      font-size: 18px;
+      font-weight: 900;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .close-btn {
+      background: #f0f2f5;
+      border: none;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      font-size: 16px;
+      color: #666;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .card-desc {
+      font-size: 13.5px;
+      line-height: 1.6;
+      color: #444;
+      margin-bottom: 10px;
+    }
+
+    .card-tip {
+      background-color: #f8fafc;
+      border-left: 3.5px solid var(--accent);
+      padding: 8px 10px;
+      border-radius: 0 8px 8px 0;
+      font-size: 12px;
+      color: var(--text-sub);
+      line-height: 1.45;
+    }
+
+    .card-tip strong {
+      color: var(--accent);
+    }
+
+    /* 初期ガイド吹き出し */
+    .hint-banner {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0, 91, 171, 0.92);
+      color: white;
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 12.5px;
+      font-weight: 700;
+      z-index: 850;
+      white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      pointer-events: none;
+    }
+
+    /* PC表示時の調整 */
+    @media (min-width: 768px) {
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 24px;
+      }
+      header h1 { font-size: 20px; }
+      .detail-card {
+        left: 20px;
+        right: auto;
+        width: 380px;
+        bottom: 24px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div>
+      <span class="header-badge">高2生向けオープンキャンパス特別ガイド</span>
+      <h1>京産大まわりのおすすめスポットMAP</h1>
+    </div>
+    <p>ピンをタップして、見学後に寄れる場所をチェック！</p>
+  </header>
+
+  <div class="filter-bar">
+    <button class="filter-btn active" data-filter="all">すべて表示 (6)</button>
+    <button class="filter-btn" data-filter="campus">🏫 キャンパス周辺</button>
+    <button class="filter-btn" data-filter="walk">🚶 徒歩圏内</button>
+    <button class="filter-btn" data-filter="bus">🚌 バス・地下鉄で行ける</button>
+  </div>
+
+  <div id="map-container">
+    <!-- クイック選択ボタン -->
+    <div class="spot-pills" id="spot-pills"></div>
+
+    <!-- 地図本体 -->
+    <div id="map"></div>
+
+    <!-- 未選択時の案内 -->
+    <div class="hint-banner" id="hint-banner">📍 地図のピンを押すと詳しい説明が出ます</div>
+
+    <!-- スポット詳細カード -->
+    <div class="detail-card hidden" id="detail-card">
+      <div class="card-header">
+        <div>
+          <div class="card-tags">
+            <span class="tag tag-category" id="card-category">カテゴリ</span>
+            <span class="tag tag-access" id="card-access">アクセス</span>
+          </div>
+          <h2 class="card-title" id="card-title">スポット名</h2>
+        </div>
+        <button class="close-btn" id="close-card" aria-label="閉じる">✕</button>
+      </div>
+      <p class="card-desc" id="card-desc">説明文がここに入ります。</p>
+      <div class="card-tip" id="card-tip">
+        <strong>高2生へのポイント：</strong> <span>アドバイス</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script>
+    // スポットデータ（全6か所）
+    const spots = [
+      {
+        id: "ksu",
+        name: "京都産業大学",
+        emoji: "🏫",
+        category: "スタート地点",
+        filterType: "campus",
+        pinClass: "pin-univ",
+        lat: 35.0695,
+        lng: 135.7562,
+        access: "無料シャトルバス・路線バス発着",
+        desc: "10学部がひとつのキャンパスに集まる「一拠点総合大学」！坂道や階段が多いけど、その分キャンパスの高台から見る京都市内の景色はバツグンです。",
+        tip: "帰りは学内のバス停から「国際会館駅」や「上賀茂神社」方面のシャトルバス・路線バスが出ていて便利です！"
+      },
+      {
+        id: "observatory",
+        name: "神山天文台",
+        emoji: "🔭",
+        category: "キャンパス内スポット",
+        filterType: "campus",
+        pinClass: "pin-univ",
+        lat: 35.0706,
+        lng: 135.7528,
+        access: "大学キャンパス内（中心部から徒歩約5分）",
+        desc: "私立大学としては日本最大級の反射望遠鏡を持つ本格派の天文台。オープンキャンパスでは特別公開やツアーが実施されることも！",
+        tip: "宇宙や星に興味がある人は必見。文系・理系を問わず見学できる機会があるので、当日のプログラムをチェックしよう。"
+      },
+      {
+        id: "kamigamo",
+        name: "上賀茂神社",
+        emoji: "⛩️",
+        category: "世界遺産・定番スポット",
+        filterType: "bus",
+        pinClass: "pin-bus",
+        lat: 35.0596,
+        lng: 135.7525,
+        access: "大学から無料シャトルバスで約5分（徒歩なら約20分）",
+        desc: "正式名称は賀茂別雷神社。京都でも特に歴史が古く、広々とした芝生と綺麗な小川が流れる癒やしスポットです。門前の名物「やきもち」は食べ歩きにぴったり。",
+        tip: "大学からバスですぐ着くので、オープンキャンパス帰りの一番人気コース！おみくじやお守りも可愛いです。"
+      },
+      {
+        id: "market",
+        name: "上賀茂手づくり市",
+        emoji: "🎪",
+        category: "イベント・雑貨",
+        filterType: "bus",
+        pinClass: "pin-bus",
+        lat: 35.0588,
+        lng: 135.7532,
+        access: "上賀茂神社 境内（毎月第4日曜開催）",
+        desc: "毎月第4日曜日に上賀茂神社の境内で開催される大人気マーケット。アクセサリー、雑貨、焼き菓子など約200店舗のブースが森の中に並びます。",
+        tip: "もしオープンキャンパスの日程が「第4日曜日」と重なっていたら超ラッキー！神社とセットで絶対寄りたいスポットです。"
+      },
+      {
+        id: "midorogaike",
+        name: "深泥池（みどろがいけ）",
+        emoji: "🌿",
+        category: "自然・お散歩",
+        filterType: "walk",
+        pinClass: "pin-walk",
+        lat: 35.0583,
+        lng: 135.7689,
+        access: "大学から徒歩約18分 / 北山駅からも徒歩圏内",
+        desc: "国の天然記念物にも指定されている歴史ある池。希少な動植物が生息する豊かな自然が広がり、京都の街中とは思えない静かな景色が楽しめます。",
+        tip: "大学から地下鉄「北山駅」方面へ歩いて向かうルートの途中にあります。友達と話しながらのんびり歩くのに◎。"
+      },
+      {
+        id: "kokusaikaikan",
+        name: "国際会館駅（地下鉄烏丸線）",
+        emoji: "🚇",
+        category: "駅・アクセス拠点",
+        filterType: "bus",
+        pinClass: "pin-bus",
+        lat: 35.0631,
+        lng: 135.7852,
+        access: "大学から無料シャトルバスで約10〜15分",
+        desc: "京都市営地下鉄烏丸線の始発・終着駅。京都駅まで乗り換えなし（約20分）で一本なので、遠方から来る高校生のメイン玄関口です。",
+        tip: "駅周辺にはカフェやコンビニもあり、電車に乗る前の休憩や待ち合わせに安心。始発駅なので座って帰れるのも嬉しいポイント！"
+      }
+    ];
+
+    // 地図の初期化（全体が収まる中心座標）
+    const map = L.map('map', {
+      zoomControl: false
+    }).setView([35.0635, 135.7670], 14);
+
+    // ズームコントロールを右上に配置
+    L.control.zoom({ position: 'topright' }).addTo(map);
+
+    // 明るく見やすい地図タイル（CartoDB Voyager）
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+      maxZoom: 19
+    }).addTo(map);
+
+    const markers = {};
+    const pillsContainer = document.getElementById('spot-pills');
+    const detailCard = document.getElementById('detail-card');
+    const hintBanner = document.getElementById('hint-banner');
+
+    // スポット選択時の処理
+    function selectSpot(spotId) {
+      const spot = spots.find(s => s.id === spotId);
+      if (!spot) return;
+
+      // カードの内容を更新
+      document.getElementById('card-category').textContent = spot.category;
+      document.getElementById('card-access').textContent = spot.access;
+      document.getElementById('card-title').textContent = `${spot.emoji} ${spot.name}`;
+      document.getElementById('card-desc').textContent = spot.desc;
+      document.querySelector('#card-tip span').textContent = spot.tip;
+
+      // カードを表示し、初期ヒントを隠す
+      detailCard.classList.remove('hidden');
+      hintBanner.style.display = 'none';
+
+      // ピルの選択状態を更新
+      document.querySelectorAll('.spot-pill').forEach(pill => {
+        pill.classList.toggle('selected', pill.dataset.id === spotId);
+      });
+
+      // 地図をスムーズに移動（下部カードに隠れないよう少し南側にオフセット）
+      const targetLatLng = L.latLng(spot.lat - 0.0022, spot.lng);
+      map.flyTo(targetLatLng, 15, { duration: 0.7 });
+    }
+
+    // マーカーと上部ピルを生成
+    spots.forEach(spot => {
+      // カスタムアイコン
+      const icon = L.divIcon({
+        className: '',
+        html: `<div class="custom-pin ${spot.pinClass}"><span>${spot.emoji}</span></div>`,
+        iconSize: [36, 36],
+        iconAnchor: [18, 36]
+      });
+
+      const marker = L.marker([spot.lat, spot.lng], { icon }).addTo(map);
+      marker.on('click', () => selectSpot(spot.id));
+      markers[spot.id] = marker;
+
+      // 上部クイック選択ピル
+      const pill = document.createElement('button');
+      pill.className = 'spot-pill';
+      pill.dataset.id = spot.id;
+      pill.dataset.filterType = spot.filterType;
+      pill.textContent = `${spot.emoji} ${spot.name}`;
+      pill.addEventListener('click', () => selectSpot(spot.id));
+      pillsContainer.appendChild(pill);
+    });
+
+    // カードを閉じるボタン
+    document.getElementById('close-card').addEventListener('click', () => {
+      detailCard.classList.add('hidden');
+      document.querySelectorAll('.spot-pill').forEach(p => p.classList.remove('selected'));
+    });
+
+    // 地図の空白クリックでカードを閉じる
+    map.on('click', () => {
+      detailCard.classList.add('hidden');
+      document.querySelectorAll('.spot-pill').forEach(p => p.classList.remove('selected'));
+    });
+
+    // フィルターボタンの処理
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+
+        const filter = btn.dataset.filter;
+        const visibleLatLngs = [];
+
+        spots.forEach(spot => {
+          const isMatch = (filter === 'all' || spot.filterType === filter);
+          const marker = markers[spot.id];
+          const pill = document.querySelector(`.spot-pill[data-id="${spot.id}"]`);
+
+          if (isMatch) {
+            if (!map.hasLayer(marker)) marker.addTo(map);
+            pill.style.display = 'inline-block';
+            visibleLatLngs.push([spot.lat, spot.lng]);
+          } else {
+            if (map.hasLayer(marker)) map.removeLayer(marker);
+            pill.style.display = 'none';
+          }
+        });
+
+        // 該当スポットが画面に収まるようにズーム調整
+        if (visibleLatLngs.length > 0) {
+          const bounds = L.latLngBounds(visibleLatLngs);
+          map.fitBounds(bounds, { padding: [60, 60], maxZoom: 15 });
+        }
+
+        detailCard.classList.add('hidden');
+      });
+    });
+  </script>
+</body>
+</html>
